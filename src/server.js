@@ -120,17 +120,13 @@ function fetchOficial(qs) {
 
 async function verInfo(searchParams) {
   const qs = new URLSearchParams(searchParams);
-  const rv = qs.get('release_version') || 'OB50';
   const oficial = await fetchOficial(qs.toString());
-  const base = Object.assign({}, TEMPLATE, oficial || {});
-  // o que muda para o cliente nao pedir atualizacao nem baixar hot update
-  base.code = 2;
+  // MODO ESPELHO: devolve o JSON oficial SEM tocar em nada,
+  // porque o vercfg_sign e calculado sobre o conteudo e muda se editarmos.
+  if (oficial && oficial.code !== undefined && process.env.MODO !== 'EDITADO') return oficial;
+  const rv = qs.get('release_version') || 'OB50';
+  const base = Object.assign({}, TEMPLATE);
   base.latest_release_version = rv;
-  base.need_track_hotupdate = false;
-  base.abhotupdate_check = '';
-  base.use_login_optional_download = false;
-  base.is_server_open = true;
-  base.is_firewall_open = false;
   return base;
 }
 
