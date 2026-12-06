@@ -47,41 +47,91 @@ function readRaw(req) {
   });
 }
 
-// Contrato extraido do global-metadata.dat do cliente 1.114.1 (HttpVerInfo)
-function verInfo() {
-  return {
-    ret_code: 0,
-    remote_version: VERSION,
-    remote_option_version: VERSION,
-    remote_option_version_astc: VERSION,
-    latest_release_version: VERSION,
-    is_server_open: true,
-    is_firewall_open: false,
-    is_review_server: false,
-    is_update_btn_show: false,
-    force_to_restart_app: false,
-    maintenance_announcement: '',
-    maintenance_region: '',
-    need_check_ip_list: false,
-    billboard_cdn_url: '',
-    billboard_bg_url: '',
-    patchnote_url: '',
-    appstore_url: '',
-    backup_cdn_url: '',
-    core_url: '',
-    core_ip_list: [],
-    img_cdn_url: '',
-    test_url: '',
-    network_log_server: '',
-    web_log_server: '',
-    login_failed_count: 0,
-    gdpr_version: 0,
-    min_hint_size: 0,
-    use_multi_download: false,
-    use_login_optional_download: false,
-    use_background_download: false,
-    gamevar: {},
-  };
+// Espelha o ver.php oficial e ajusta o que interessa.
+// O cliente chama {verAddr}ver.php?version=..&release_version=OB50&...
+const https = require('https');
+
+const TEMPLATE = {
+  code: 2,
+  is_server_open: true,
+  is_firewall_open: false,
+  cdn_url: 'https://dl.cdn.freefiremobile.com/live/ABHotUpdates/',
+  backup_cdn_url: 'https://dl.cdn.freefiremobile.com/live/ABHotUpdates/',
+  abhotupdate_cdn_url: 'https://dl-core.cdn.freefiremobile.com/live/ABHotUpdates/',
+  img_cdn_url: 'https://dl.cdn.freefiremobile.com/common/',
+  login_download_optionalpack: '',
+  need_track_hotupdate: false,
+  abhotupdate_check: '',
+  latest_release_version: 'OB50',
+  min_hint_size: 1,
+  space_required_in_GB: 1.48,
+  should_check_ab_load: false,
+  force_refresh_restype: '',
+  use_login_optional_download: false,
+  use_background_download: false,
+  use_background_download_lobby: false,
+  country_code: 'BR',
+  gdpr_version: 0,
+  billboard_cdn_url: '',
+  billboard_msg: '',
+  web_url: '',
+  billboard_bg_url: '',
+  max_store: '',
+  max_web: '',
+  max_video: '',
+  patchnote_url: '',
+  multi_region: '',
+  need_check_ip_list: [],
+  network_log_server: '',
+  web_log_server: '',
+  login_failed_count: 0,
+  test_url: '',
+  core_url: '',
+  core_ip_list: [],
+  appstore_url: 'http://play.google.com/store/apps/details?id=com.dts.freefireth',
+  backup_appstore_url: '',
+  garena_login: false,
+  garena_hint: false,
+  gop_url: '',
+  gamevar: 'var_name,comment,var_type,var_value,var_region,var_platform\nvar_name,comment,var_type,var_value,var_region,var_platform\n',
+  remote_option_version: '',
+  remote_option_version_astc: '',
+  device_whitelist_version: '1.7.0',
+  whitelist_mask: 0,
+  device_whitelist_sp_version: '1.0.0',
+  whitelist_sp_mask: 0,
+  ggp_url: '',
+};
+
+function fetchOficial(qs) {
+  return new Promise(resolve => {
+    const url = 'https://version.common.redflamenco.com/live/ver.php?' + qs;
+    const req = https.get(url, { headers: { 'user-agent': 'Dalvik/2.1.0 (Linux; U; Android 13)' }, timeout: 8000 }, r => {
+      let b = '';
+      r.on('data', c => b += c);
+      r.on('end', () => {
+        try { resolve(JSON.parse(b)); } catch (e) { resolve(null); }
+      });
+    });
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+    req.on('error', () => resolve(null));
+  });
+}
+
+async function verInfo(searchParams) {
+  const qs = new URLSearchParams(searchParams);
+  const rv = qs.get('release_version') || 'OB50';
+  const oficial = await fetchOficial(qs.toString());
+  const base = Object.assign({}, TEMPLATE, oficial || {});
+  // o que muda para o cliente nao pedir atualizacao nem baixar hot update
+  base.code = 2;
+  base.latest_release_version = rv;
+  base.need_track_hotupdate = false;
+  base.abhotupdate_check = '';
+  base.use_login_optional_download = false;
+  base.is_server_open = true;
+  base.is_firewall_open = false;
+  return base;
 }
 
 const server = http.createServer(async (req, res) => {
@@ -103,10 +153,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   // check de versao: e aqui que o localconfig.json aponta (verAddr)
-  const verRoutes = ['/ver', '/version', '/verinfo', '/config', '/localconfig', '/api/version', '/checkversion'];
-  if (url.pathname === '/' || verRoutes.includes(url.pathname)) {
+  if (url.pathname === '/' || /ver\.php$/i.test(url.pathname) || ['/ver','/version','/verinfo','/config','/localconfig','/api/version','/checkversion'].includes(url.pathname)) {
     record(req, url, raw, 'version-check');
-    return json(res, 200, verInfo());
+    return json(res, 200, await verInfo(url.searchParams));
   }
 
   if (url.pathname === '/api/lobby') {
@@ -117,7 +166,7 @@ const server = http.createServer(async (req, res) => {
   // Qualquer outra rota devolve o verInfo: o cliente pode montar o caminho
   // a partir do verAddr (ex: /live/, /live/?version=...) e precisa da resposta certa.
   record(req, url, raw, 'catch-all');
-  return json(res, 200, verInfo());
+  return json(res, 200, await verInfo(url.searchParams));
 });
 
 server.listen(PORT, HOST, () => console.log('[lobby] ff114-lobby online em ' + HOST + ':' + PORT + ' v' + VERSION));
