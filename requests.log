@@ -1,0 +1,2 @@
+{"t":"2026-12-06T19:38:59.574Z","m":"GET","p":"/ver?x=1","host":"127.0.0.1:19134","ua":"curl/7.88.1","len":0,"body":"","note":"version-check"}
+{"t":"2026-12-06T19:38:59.585Z","m":"POST","p":"/MajorLogin","host":"127.0.0.1:19134","ua":"curl/7.88.1","len":"7","body":"{\"a\":1}","note":"sem-rota"}
