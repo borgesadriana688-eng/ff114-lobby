@@ -114,8 +114,10 @@ const server = http.createServer(async (req, res) => {
     return json(res, 200, { name: 'Lobby 1.114', version: VERSION, players: 0, max_players: 50, status: 'online' });
   }
 
-  record(req, url, raw, 'sem-rota');
-  return json(res, 200, { ret_code: 0 });
+  // Qualquer outra rota devolve o verInfo: o cliente pode montar o caminho
+  // a partir do verAddr (ex: /live/, /live/?version=...) e precisa da resposta certa.
+  record(req, url, raw, 'catch-all');
+  return json(res, 200, verInfo());
 });
 
 server.listen(PORT, HOST, () => console.log('[lobby] ff114-lobby online em ' + HOST + ':' + PORT + ' v' + VERSION));
