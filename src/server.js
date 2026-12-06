@@ -120,11 +120,16 @@ function fetchOficial(qs) {
 
 async function verInfo(searchParams) {
   const qs = new URLSearchParams(searchParams);
-  const oficial = await fetchOficial(qs.toString());
-  // MODO ESPELHO: devolve o JSON oficial SEM tocar em nada,
-  // porque o vercfg_sign e calculado sobre o conteudo e muda se editarmos.
-  if (oficial && oficial.code !== undefined && process.env.MODO !== 'EDITADO') return oficial;
   const rv = qs.get('release_version') || 'OB50';
+  const oficial = await fetchOficial(qs.toString());
+  if (oficial && oficial.code !== undefined) {
+    // MIRROR + 1 CAMPO: devolve tudo igual ao oficial e troca SO o
+    // latest_release_version pelo release_version que o proprio cliente mandou.
+    // Assim ele nunca ve versao mais nova que a dele e nao pede atualizacao.
+    const out = Object.assign({}, oficial);
+    out.latest_release_version = rv;
+    return out;
+  }
   const base = Object.assign({}, TEMPLATE);
   base.latest_release_version = rv;
   return base;
