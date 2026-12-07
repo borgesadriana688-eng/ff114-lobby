@@ -50,6 +50,7 @@ function readRaw(req) {
 // Espelha o ver.php oficial e ajusta o que interessa.
 // O cliente chama {verAddr}ver.php?version=..&release_version=OB50&...
 const https = require('https');
+const crypto = require('crypto');
 
 const TEMPLATE = {
   code: 2,
@@ -122,16 +123,27 @@ async function verInfo(searchParams) {
   const qs = new URLSearchParams(searchParams);
   const rv = qs.get('release_version') || 'OB50';
   const oficial = await fetchOficial(qs.toString());
-  if (oficial && oficial.code !== undefined) {
-    // MIRROR + 1 CAMPO: devolve tudo igual ao oficial e troca SO o
-    // latest_release_version pelo release_version que o proprio cliente mandou.
-    // Assim ele nunca ve versao mais nova que a dele e nao pede atualizacao.
-    const out = Object.assign({}, oficial);
-    out.latest_release_version = rv;
-    return out;
-  }
-  const base = Object.assign({}, TEMPLATE);
+  const base = Object.assign({}, TEMPLATE, oficial || {});
+
+  // 1) o cliente nunca ve versao mais nova que a dele
   base.latest_release_version = rv;
+
+  // 2) desliga a checagem/baixar de recursos (era o que abria a tela de ATUALIZAR)
+  base.need_track_hotupdate = false;
+  base.abhotupdate_check = '';
+  base.use_login_optional_download = false;
+  base.should_check_ab_load = false;
+  base.should_check_ab_exist = false;
+  base.hotfile_force_update = false;
+  base.force_refresh_restype = '';
+
+  // 3) assinatura nova: o launcher usa o vercfg_sign como chave de cache,
+  //    com a mesma assinatura ele reaproveita a config antiga (OB55).
+  const corpo = Object.assign({}, base);
+  delete corpo.vercfg_sign;
+  const canonico = JSON.stringify(corpo, Object.keys(corpo).sort());
+  base.vercfg_sign = '1.' + crypto.createHash('md5').update(canonico).digest('hex').slice(0, 16);
+
   return base;
 }
 
