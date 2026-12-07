@@ -122,27 +122,31 @@ function fetchOficial(qs) {
 async function verInfo(searchParams) {
   const qs = new URLSearchParams(searchParams);
   const rv = qs.get('release_version') || 'OB50';
+  const ver = qs.get('version') || '1.114.1';
   const oficial = await fetchOficial(qs.toString());
-  const base = Object.assign({}, TEMPLATE, oficial || {});
 
-  // 1) o cliente nunca ve versao mais nova que a dele
+  // parte da resposta OFICIAL, sem inventar campo que o servidor da Garena nao manda
+  const base = oficial && oficial.code !== undefined ? Object.assign({}, oficial) : Object.assign({}, TEMPLATE);
+
+  // o cliente nunca pode ver versao mais nova que a dele
   base.latest_release_version = rv;
+  // remote_version: o campo que o cliente le de verdade (foi ele que gerou o NOVERSIONFOUND)
+  base.remote_version = ver; // versao do proprio cliente, no formato dele
+  // nao mostra botao de atualizar / nao manda pra Play Store
+  base.is_update_btn_show = false;
+  base.force_to_restart_app = false;
+  base.appstore_url = '';
 
-  // 2) desliga a checagem/baixar de recursos (era o que abria a tela de ATUALIZAR)
+  // nada de checar/baixar recurso
   base.need_track_hotupdate = false;
   base.abhotupdate_check = '';
   base.use_login_optional_download = false;
-  base.should_check_ab_load = false;
-  base.should_check_ab_exist = false;
-  base.hotfile_force_update = false;
-  base.force_refresh_restype = '';
 
-  // 3) assinatura nova: o launcher usa o vercfg_sign como chave de cache,
-  //    com a mesma assinatura ele reaproveita a config antiga (OB55).
+  // assinatura nova a cada conteudo novo
   const corpo = Object.assign({}, base);
   delete corpo.vercfg_sign;
-  const canonico = JSON.stringify(corpo, Object.keys(corpo).sort());
-  base.vercfg_sign = '1.' + crypto.createHash('md5').update(canonico).digest('hex').slice(0, 16);
+  base.vercfg_sign = '1.' + crypto.createHash('md5')
+    .update(JSON.stringify(corpo, Object.keys(corpo).sort())).digest('hex').slice(0, 16);
 
   return base;
 }
@@ -168,7 +172,7 @@ const server = http.createServer(async (req, res) => {
   // check de versao: e aqui que o localconfig.json aponta (verAddr)
   if (url.pathname === '/' || /ver\.php$/i.test(url.pathname) || ['/ver','/version','/verinfo','/config','/localconfig','/api/version','/checkversion'].includes(url.pathname)) {
     record(req, url, raw, 'version-check');
-    return json(res, 200, await verInfo(url.searchParams));
+    return json(res, 200, await verInfo(url.searchParams), 'text/html; charset=UTF-8');
   }
 
   if (url.pathname === '/api/lobby') {
@@ -179,7 +183,7 @@ const server = http.createServer(async (req, res) => {
   // Qualquer outra rota devolve o verInfo: o cliente pode montar o caminho
   // a partir do verAddr (ex: /live/, /live/?version=...) e precisa da resposta certa.
   record(req, url, raw, 'catch-all');
-  return json(res, 200, await verInfo(url.searchParams));
+  return json(res, 200, await verInfo(url.searchParams), 'text/html; charset=UTF-8');
 });
 
 server.listen(PORT, HOST, () => console.log('[lobby] ff114-lobby online em ' + HOST + ':' + PORT + ' v' + VERSION));
