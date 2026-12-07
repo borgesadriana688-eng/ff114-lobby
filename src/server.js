@@ -138,6 +138,7 @@ async function verInfo(searchParams) {
   base.appstore_url = '';
 
   // nada de checar/baixar recurso
+  base.force_refresh_restype = '';
   base.need_track_hotupdate = false;
   base.abhotupdate_check = '';
   base.use_login_optional_download = false;
